@@ -77,10 +77,13 @@ async function fetchCalendarEvents(
   }
 }
 
-export async function GET() {
-  // Check cache first
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url)
+  const debug = searchParams.get('debug') === 'true'
+
+  // Check cache first (skip cache in debug mode)
   const now = Date.now()
-  if (cachedEvents && (now - cacheTimestamp) < CACHE_TTL) {
+  if (!debug && cachedEvents && (now - cacheTimestamp) < CACHE_TTL) {
     return NextResponse.json(cachedEvents)
   }
 
@@ -93,8 +96,23 @@ export async function GET() {
     )
   }
 
+  const allCalendars = getGoogleCalendars()
+
   // Filter out calendars without IDs configured
-  const configuredCalendars = getGoogleCalendars().filter(cal => cal.id)
+  const configuredCalendars = allCalendars.filter(cal => cal.id)
+
+  if (debug) {
+    const debugInfo = {
+      totalCalendars: allCalendars.length,
+      configuredCalendars: configuredCalendars.map(c => ({
+        name: c.name,
+        hasId: !!c.id,
+        idPrefix: c.id ? c.id.substring(0, 10) + '...' : 'MISSING',
+      })),
+      unconfiguredCalendars: allCalendars.filter(c => !c.id).map(c => c.name),
+    }
+    console.log('Calendar debug info:', JSON.stringify(debugInfo))
+  }
 
   if (configuredCalendars.length === 0) {
     return NextResponse.json(
@@ -103,27 +121,40 @@ export async function GET() {
     )
   }
 
-  // Fetch events from all calendars in parallel
-  const eventPromises = configuredCalendars.map(cal =>
-    fetchCalendarEvents(
-      calendarClient,
-      cal.id!,
-      cal.name,
-      cal.color,
-      cal.owner
-    )
+  // Fetch events from all calendars in parallel, capturing errors
+  const results = await Promise.all(
+    configuredCalendars.map(async (cal) => {
+      try {
+        const events = await fetchCalendarEvents(
+          calendarClient,
+          cal.id!,
+          cal.name,
+          cal.color,
+          cal.owner
+        )
+        return { calendar: cal.name, success: true, eventCount: events.length, events }
+      } catch (error: any) {
+        return { calendar: cal.name, success: false, error: error?.message || String(error), events: [] as GoogleCalendarEvent[] }
+      }
+    })
   )
-
-  const results = await Promise.all(eventPromises)
 
   // Flatten and sort all events by start time
   const allEvents = results
-    .flat()
+    .flatMap(r => r.events)
     .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
 
   // Update cache
   cachedEvents = allEvents
   cacheTimestamp = now
+
+  if (debug) {
+    return NextResponse.json({
+      calendars: results.map(({ events, ...rest }) => rest),
+      totalEvents: allEvents.length,
+      events: allEvents,
+    })
+  }
 
   return NextResponse.json(allEvents)
 }

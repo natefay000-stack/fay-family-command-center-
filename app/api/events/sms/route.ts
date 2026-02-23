@@ -4,14 +4,16 @@ import { google } from 'googleapis'
 // Twilio SMS webhook - receives texts and adds to Google Calendar
 // Twilio sends: Body (message), From (phone), To (your Twilio number)
 
-// Calendar IDs
-const CALENDAR_IDS: Record<string, string> = {
-  nate: process.env.GCAL_NATE || '',
-  dalton: process.env.GCAL_DALTON || '',
-  mason: process.env.GCAL_MASON || '',
-  family: process.env.GCAL_FAY_FAMILY || '',
-  'dalton-baseball': process.env.GCAL_DALTON_BASEBALL || '',
-  'mason-baseball': process.env.GCAL_MASON_BASEBALL || '',
+// Calendar IDs - must be a function to read at runtime, not build time
+function getCalendarIds(): Record<string, string> {
+  return {
+    nate: process.env.GCAL_NATE || '',
+    dalton: process.env.GCAL_DALTON || '',
+    mason: process.env.GCAL_MASON || '',
+    family: process.env.GCAL_FAY_FAMILY || '',
+    'dalton-baseball': process.env.GCAL_DALTON_BASEBALL || '',
+    'mason-baseball': process.env.GCAL_MASON_BASEBALL || '',
+  }
 }
 
 // Map phone numbers to users (add your numbers here)
@@ -180,9 +182,10 @@ export async function POST(request: Request) {
     if (!eventUser) eventUser = 'family'
 
     // Get calendar
-    let calendarId = CALENDAR_IDS[eventUser] || CALENDAR_IDS.family
+    const calendarIds = getCalendarIds()
+    let calendarId = calendarIds[eventUser] || calendarIds.family
     if (parsed.isBaseball && (eventUser === 'mason' || eventUser === 'dalton')) {
-      calendarId = CALENDAR_IDS[`${eventUser}-baseball`] || calendarId
+      calendarId = calendarIds[`${eventUser}-baseball`] || calendarId
     }
 
     const calendar = getCalendarClient()
@@ -191,14 +194,19 @@ export async function POST(request: Request) {
       return new Response(errorXml, { headers: { 'Content-Type': 'text/xml' } })
     }
 
+    // Format as local time (not UTC) so timeZone is applied correctly
+    const pad = (n: number) => n.toString().padStart(2, '0')
+    const toLocal = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+
     // Create event
     await calendar.events.insert({
       calendarId,
       requestBody: {
         summary: parsed.title || body,
         location: parsed.location || undefined,
-        start: { dateTime: parsed.date.toISOString(), timeZone: 'America/Denver' },
-        end: { dateTime: parsed.endDate.toISOString(), timeZone: 'America/Denver' },
+        start: { dateTime: toLocal(parsed.date), timeZone: 'America/Denver' },
+        end: { dateTime: toLocal(parsed.endDate), timeZone: 'America/Denver' },
         colorId: USER_COLORS[eventUser],
         description: `Added via SMS: "${body}"`,
       },

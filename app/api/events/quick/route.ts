@@ -5,14 +5,16 @@ import { google } from 'googleapis'
 // POST: { "text": "Mason baseball Saturday 8am @ Mountain West" }
 // Or with user: { "text": "baseball Saturday 8am", "user": "mason" }
 
-// Calendar IDs from environment
-const CALENDAR_IDS: Record<string, string> = {
-  nate: process.env.GCAL_NATE || '',
-  dalton: process.env.GCAL_DALTON || '',
-  mason: process.env.GCAL_MASON || '',
-  family: process.env.GCAL_FAY_FAMILY || '',
-  'dalton-baseball': process.env.GCAL_DALTON_BASEBALL || '',
-  'mason-baseball': process.env.GCAL_MASON_BASEBALL || '',
+// Calendar IDs from environment - must be a function to read at runtime, not build time
+function getCalendarIds(): Record<string, string> {
+  return {
+    nate: process.env.GCAL_NATE || '',
+    dalton: process.env.GCAL_DALTON || '',
+    mason: process.env.GCAL_MASON || '',
+    family: process.env.GCAL_FAY_FAMILY || '',
+    'dalton-baseball': process.env.GCAL_DALTON_BASEBALL || '',
+    'mason-baseball': process.env.GCAL_MASON_BASEBALL || '',
+  }
 }
 
 // Initialize Google Calendar API
@@ -34,6 +36,17 @@ function getCalendarClient() {
   }
 }
 
+// Get the offset in ms to convert a UTC Date to Mountain Time local fields
+// This accounts for MST (-7) vs MDT (-6) automatically
+function getMountainTimeOffset(utcDate: Date): number {
+  // Format the date in Mountain Time to extract the local components
+  const mtStr = utcDate.toLocaleString('en-US', { timeZone: 'America/Denver' })
+  const mtDate = new Date(mtStr)
+  // Return the difference: mtDate fields represent Mountain local time
+  // but are stored as if UTC, so the diff gives us the adjustment
+  return mtDate.getTime() - utcDate.getTime()
+}
+
 // Parse natural language event text
 function parseEventText(text: string): {
   title: string
@@ -43,7 +56,11 @@ function parseEventText(text: string): {
   location: string | null
   isBaseball: boolean
 } {
-  const now = new Date()
+  // Use Mountain Time "now" so "today" and day-of-week calculations are correct
+  // even when the server is in UTC (Vercel)
+  const utcNow = new Date()
+  const mtOffset = getMountainTimeOffset(utcNow)
+  const now = new Date(utcNow.getTime() + mtOffset)
   let title = text.trim()
   let user: string | null = null
   let date: Date | null = null
@@ -190,13 +207,14 @@ export async function POST(request: Request) {
 
     // Determine user and calendar
     let eventUser = userOverride?.toLowerCase() || parsed.user || 'family'
+    const calendarIds = getCalendarIds()
 
     // Determine which calendar to use
-    let calendarId = CALENDAR_IDS[eventUser] || CALENDAR_IDS.family
+    let calendarId = calendarIds[eventUser] || calendarIds.family
 
     // If it's baseball-related, use the baseball calendar
     if (parsed.isBaseball && (eventUser === 'mason' || eventUser === 'dalton')) {
-      calendarId = CALENDAR_IDS[`${eventUser}-baseball`] || calendarId
+      calendarId = calendarIds[`${eventUser}-baseball`] || calendarId
     }
 
     if (!calendarId) {
@@ -216,16 +234,23 @@ export async function POST(request: Request) {
       }, { status: 500 })
     }
 
+    // Format date as local time string (not UTC) so timeZone is applied correctly
+    // toISOString() converts to UTC which causes wrong times when combined with timeZone
+    function toLocalISOString(d: Date): string {
+      const pad = (n: number) => n.toString().padStart(2, '0')
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+    }
+
     // Create the event
     const event = {
       summary: parsed.title || text,
       location: parsed.location || undefined,
       start: {
-        dateTime: parsed.date?.toISOString(),
+        dateTime: toLocalISOString(parsed.date!),
         timeZone: 'America/Denver',
       },
       end: {
-        dateTime: parsed.endDate?.toISOString(),
+        dateTime: toLocalISOString(parsed.endDate!),
         timeZone: 'America/Denver',
       },
       colorId: USER_COLORS[eventUser] || undefined,
@@ -291,7 +316,7 @@ export async function GET() {
       { text: 'game tomorrow 4pm @ Mountain West', user: 'dalton' },
       { text: 'Family dinner Friday 6:30pm at Grandmas' },
     ],
-    calendars: Object.keys(CALENDAR_IDS).filter(k => CALENDAR_IDS[k]),
+    calendars: Object.entries(getCalendarIds()).filter(([, v]) => v).map(([k]) => k),
     shortcut_setup: {
       step1: 'Create new Shortcut',
       step2: 'Add "Dictate Text" or "Ask for Input" action',

@@ -10,7 +10,7 @@ export async function proxy(request: NextRequest) {
   // - /demo/* - demo pages
   // - /api/* - API endpoints
   // - /add-goal, /add-event, /add-grocery, /log-progress - mobile QR code pages
-  const publicPaths = ["/demo", "/api", "/add-goal", "/add-event", "/add-grocery", "/log-progress"]
+  const publicPaths = ["/demo", "/api", "/add-goal", "/add-event", "/add-grocery", "/log-progress", "/quick"]
   if (publicPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
     return supabaseResponse
   }
