@@ -159,23 +159,48 @@ function getDaysUntil(dateStr: string): number {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const COUNTDOWN_DATES = [
-  { icon: '🏆', title: 'Tournament', date: '2026-02-27', color: '#a855f7' },
   { icon: '🌴', title: 'Spring Break', date: '2026-03-25', color: '#22c55e' },
   { icon: '⚾', title: 'MLB Opening', date: '2026-03-26', color: '#3b82f6' },
+  { icon: '🏈', title: 'Summer Camp', date: '2026-06-08', color: '#a855f7' },
 ]
 
-const DEMO_EVENTS: CalendarEvent[] = [
-  // USA vs Canada Hockey - Today (Sat Feb 21) 6:10 AM
-  { id: 'demo-hockey', title: 'USA vs Canada Hockey', start: '2026-02-21T06:10:00', end: '2026-02-21T09:00:00', calendar: 'Family', color: '#22c55e' },
-  // Nate Work - Mon Feb 23
-  { id: 'demo-work-mon', title: 'Work', start: '2026-02-23T09:00:00', end: '2026-02-23T17:00:00', calendar: 'Nate', color: '#3b82f6' },
-  // Nate Work - Tue Feb 24
-  { id: 'demo-work-tue', title: 'Work', start: '2026-02-24T09:00:00', end: '2026-02-24T17:00:00', calendar: 'Nate', color: '#3b82f6' },
-  // Nate Work - Wed Feb 25
-  { id: 'demo-work-wed', title: 'Work', start: '2026-02-25T09:00:00', end: '2026-02-25T17:00:00', calendar: 'Nate', color: '#3b82f6' },
-  // Mason SLC -> PHX - Wed Feb 25 at 3:30 PM
-  { id: 'demo-mason-flight', title: 'SLC → PHX', start: '2026-02-25T15:30:00', end: '2026-02-25T17:30:00', location: 'Salt Lake City Airport', calendar: 'Mason', color: '#f97316' },
-]
+// Build demo events relative to today so they always show
+function buildDemoEvents(): CalendarEvent[] {
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+
+  function dayOffset(offset: number, hour: number, min: number): string {
+    const d = new Date(today)
+    d.setDate(d.getDate() + offset)
+    d.setHours(hour, min, 0, 0)
+    return d.toISOString().slice(0, 19)
+  }
+
+  // Find next Monday from today (0=today if Monday, else next week)
+  const dow = today.getDay() // 0=Sun
+  const daysToMon = dow === 0 ? 1 : dow === 1 ? 0 : 8 - dow
+
+  return [
+    // Today events
+    { id: 'demo-meeting', title: 'Team Standup', start: dayOffset(0, 9, 0), end: dayOffset(0, 9, 30), calendar: 'Nate', color: '#3b82f6' },
+    { id: 'demo-practice-today', title: 'Baseball Practice', start: dayOffset(0, 16, 0), end: dayOffset(0, 18, 0), calendar: 'Dalton', color: '#ef4444' },
+    // Tomorrow
+    { id: 'demo-dentist', title: 'Dentist Appt', start: dayOffset(1, 10, 0), end: dayOffset(1, 11, 0), calendar: 'Mason', color: '#f97316' },
+    { id: 'demo-workout', title: 'Gym', start: dayOffset(1, 6, 0), end: dayOffset(1, 7, 0), calendar: 'Nate', color: '#3b82f6' },
+    // Work Mon-Wed
+    { id: 'demo-work-mon', title: 'Work', start: dayOffset(daysToMon, 9, 0), end: dayOffset(daysToMon, 17, 0), calendar: 'Nate', color: '#3b82f6' },
+    { id: 'demo-work-tue', title: 'Work', start: dayOffset(daysToMon + 1, 9, 0), end: dayOffset(daysToMon + 1, 17, 0), calendar: 'Nate', color: '#3b82f6' },
+    { id: 'demo-work-wed', title: 'Work', start: dayOffset(daysToMon + 2, 9, 0), end: dayOffset(daysToMon + 2, 17, 0), calendar: 'Nate', color: '#3b82f6' },
+    // Game this Saturday
+    { id: 'demo-game-sat', title: 'vs Eagles', start: dayOffset((6 - dow + 7) % 7 || 7, 10, 0), end: dayOffset((6 - dow + 7) % 7 || 7, 13, 0), calendar: 'Dalton', color: '#ef4444' },
+    // Mason flight Wed
+    { id: 'demo-mason-flight', title: 'SLC → PHX', start: dayOffset(daysToMon + 2, 15, 30), end: dayOffset(daysToMon + 2, 17, 30), location: 'Salt Lake City Airport', calendar: 'Mason', color: '#f97316' },
+    // Family dinner Friday
+    { id: 'demo-family-dinner', title: 'Family Dinner', start: dayOffset((5 - dow + 7) % 7 || 7, 18, 30), end: dayOffset((5 - dow + 7) % 7 || 7, 20, 0), calendar: 'Family', color: '#22c55e' },
+  ]
+}
+
+const DEMO_EVENTS: CalendarEvent[] = buildDemoEvents()
 
 const FAMILY_DATA: FamilyMember[] = [
   {
@@ -196,7 +221,7 @@ const FAMILY_DATA: FamilyMember[] = [
       { title: 'Make Varsity', pct: 0 },
     ],
     streak: 5,
-    game: { vs: 'Thunder', days: 2 },
+    game: { vs: 'Eagles', days: Math.max(0, 6 - new Date().getDay()) },
   },
   {
     name: 'MASON', initial: 'M', color: '#f97316',
@@ -207,7 +232,7 @@ const FAMILY_DATA: FamilyMember[] = [
       { title: '12 Books', pct: 33 },
     ],
     streak: 12,
-    game: { vs: 'Grays', days: 0 },
+    game: { vs: 'Stallions', days: Math.max(0, 5 - new Date().getDay()) },
   },
 ]
 
@@ -464,7 +489,7 @@ export default function TVPage() {
       .slice(0, 3)
       .map(e => ({
         time: formatShortTime(e.start),
-        t: e.title.length > 10 ? e.title.substring(0, 10) : e.title,
+        t: e.title.length > 16 ? e.title.substring(0, 14) + '…' : e.title,
         c: getCalendarColor(e.calendar),
         icon: getEventIcon(e.title),
       }))
