@@ -9,6 +9,11 @@ export interface MLBTeam {
   abbreviation: string
 }
 
+export interface MLBPerson {
+  id: number
+  fullName: string
+}
+
 export interface MLBGame {
   gamePk: number
   gameDate: string
@@ -28,6 +33,11 @@ export interface MLBGame {
   }
   venue: {
     name: string
+  }
+  decisions?: {
+    winner?: MLBPerson
+    loser?: MLBPerson
+    save?: MLBPerson
   }
 }
 
@@ -85,7 +95,7 @@ export async function getTeamSchedule(
   endDate: string
 ): Promise<MLBGame[]> {
   try {
-    const url = `${MLB_BASE_URL}/schedule?sportId=1&teamId=${teamId}&startDate=${startDate}&endDate=${endDate}`
+    const url = `${MLB_BASE_URL}/schedule?sportId=1&teamId=${teamId}&startDate=${startDate}&endDate=${endDate}&hydrate=team,decisions`
     const response = await fetch(url)
 
     if (!response.ok) {

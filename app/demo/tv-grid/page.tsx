@@ -67,7 +67,7 @@ const DEMO_EVENTS: CalendarEvent[] = buildDemoEvents()
 const FAMILY_DATA: FamilyMember[] = [
   {
     name: 'NATE', initial: 'N', color: '#3b82f6',
-    health: { weight: 189, bf: 22.1, muscle: 56.3, score: 74, change: -2.1 },
+    health: { weight: 220, bf: 22.1, muscle: 56.3, score: 74, change: -2.1 },
     goals: [
       { title: 'Lose 7 lbs', pct: 29 },
       { title: 'Golf Simulator', pct: 50 },
@@ -76,7 +76,7 @@ const FAMILY_DATA: FamilyMember[] = [
   },
   {
     name: 'DALTON', initial: 'D', color: '#ef4444',
-    health: { weight: 165, bf: 12.8, muscle: 62.1, score: 89, change: +2.8 },
+    health: { weight: 185, bf: 12.8, muscle: 62.1, score: 89, change: +2.8 },
     goals: [
       { title: 'Hit 93 MPH', pct: 95, star: true },
       { title: "Straight A's", pct: 93 },
@@ -87,7 +87,7 @@ const FAMILY_DATA: FamilyMember[] = [
   },
   {
     name: 'MASON', initial: 'M', color: '#f97316',
-    health: { weight: 113, bf: 14.2, muscle: 64.8, score: 92, change: +4.2 },
+    health: { weight: 150, bf: 14.2, muscle: 64.8, score: 92, change: +4.2 },
     goals: [
       { title: 'Mid-70s Velo', pct: 94, star: true },
       { title: '5:40 Mile', pct: 100 },
@@ -132,7 +132,7 @@ const DEFAULT_LAYOUT: Layout[] = [
 export default function TVGridPage() {
   const [currentTime, setCurrentTime] = useState(new Date())
   const [weather, setWeather] = useState<WeatherData | null>(null)
-  const [events, setEvents] = useState<CalendarEvent[]>(DEMO_EVENTS)
+  const [events, setEvents] = useState<CalendarEvent[]>([])
   const [groceryItems, setGroceryItems] = useState<GroceryItem[]>([])
   const [family, setFamily] = useState<FamilyMember[]>(FAMILY_DATA)
   const [editMode, setEditMode] = useState(false)
@@ -231,9 +231,8 @@ export default function TVGridPage() {
           end: e.end_time || e.start_time, location: e.location || undefined,
           calendar: e.calendar_name || 'Family', color: e.color || '#22c55e',
         }))
-        const apiIds = new Set(mapped.map(e => e.id))
-        const demoOnly = DEMO_EVENTS.filter(d => !apiIds.has(d.id))
-        setEvents([...mapped, ...demoOnly])
+        // Use only real Google Calendar events (no demo fallback)
+        setEvents(mapped)
       }
     } catch (e) { console.error('Calendar fetch error:', e) }
   }, [])

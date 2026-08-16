@@ -36,7 +36,7 @@ function getConditionText(code: number): string {
 }
 
 async function fetchWeatherForLocation(lat: number, lon: number) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=America/Denver&forecast_days=1`
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,precipitation_probability_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America/Denver&forecast_days=10`
 
   const response = await fetch(url, { next: { revalidate: 1800 } }) // Cache 30 min
   if (!response.ok) throw new Error('Weather API error')
@@ -60,15 +60,17 @@ export async function GET(request: Request) {
     const currentHour = now.getHours()
     const hourly = []
 
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 12; i++) {
       const hourIndex = currentHour + i
-      if (hourIndex < 24 && data.hourly.temperature_2m[hourIndex]) {
+      if (hourIndex < data.hourly.temperature_2m.length && data.hourly.temperature_2m[hourIndex] != null) {
+        const localHour = hourIndex % 24
         const hour = new Date(now)
-        hour.setHours(hourIndex, 0, 0, 0)
+        hour.setHours(currentHour + i, 0, 0, 0)
         hourly.push({
           time: hour.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true }),
           temp: Math.round(data.hourly.temperature_2m[hourIndex]),
-          icon: getWeatherIcon(data.hourly.weather_code[hourIndex], hourIndex >= 6 && hourIndex < 18),
+          icon: getWeatherIcon(data.hourly.weather_code[hourIndex], localHour >= 6 && localHour < 18),
+          precipPct: data.hourly.precipitation_probability?.[hourIndex] ?? 0,
         })
       }
     }
@@ -77,11 +79,24 @@ export async function GET(request: Request) {
       location: loc.name,
       current: {
         temp: Math.round(data.current.temperature_2m),
+        feelsLike: Math.round(data.current.apparent_temperature),
         condition: getConditionText(currentCode),
         icon: getWeatherIcon(currentCode, isDay),
         high: Math.round(data.daily.temperature_2m_max[0]),
         low: Math.round(data.daily.temperature_2m_min[0]),
+        windMph: Math.round(data.current.wind_speed_10m),
+        windDir: data.current.wind_direction_10m,
+        isDay,
       },
+      sunrise: data.daily.sunrise?.[0],
+      sunset: data.daily.sunset?.[0],
+      daily: (data.daily.time || []).map((date: string, i: number) => ({
+        date,
+        high: Math.round(data.daily.temperature_2m_max[i]),
+        low: Math.round(data.daily.temperature_2m_min[i]),
+        icon: getWeatherIcon(data.daily.weather_code[i], true),
+        precipPct: data.daily.precipitation_probability_max?.[i] ?? 0,
+      })),
       hourly,
     }
 
